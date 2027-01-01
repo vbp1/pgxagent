@@ -1,5 +1,31 @@
 # What's new
 
+## Version 0.8.0
+
+### Chat and database work
+
+- **Guide an investigation in progress.** Send a clarification while the agent works, or select **Pause** and send a message within 30 minutes to continue. Accepted requests in the queue survive a Core restart.
+- **Long read queries can continue in the background.** After 30 seconds, a card appears in chat if background reads are enabled and a slot is available. You can cancel the query. The result returns to the same chat. Search for command text to find the associated answer.
+- **The agent checks proposed SQL against the node’s PostgreSQL version** and gives more precise lock estimates. New playbooks cover partition diagnostics and maintenance. You can rename your own playbooks.
+- **Model selection is explicit.** The agent uses the selected model’s context window from the provider catalog. A manual setting takes precedence.
+- **Built-in documentation** covers PostgreSQL 15–19. Version 19 replaces 14 in the package.
+
+### Monitoring and clusters
+
+- **Check frequency adapts to findings.** An alert selects the shortest interval. A clean check selects the longest. **Monitoring → Token usage** shows token consumption by database and playbook.
+- **Metric groups** reveal families missing from a limited list of names. Wider chart intervals preserve gauge peaks. VictoriaLogs requests now consistently select the intended target.
+
+- **A cluster shows the trouble of a single replica.** With a working primary, the cluster becomes **Degraded** when a node does not answer, is no longer reported by Patroni, loses its source, falls behind, or receives no data at all. The lag thresholds (30 seconds and 100 MB by default) and the switch for replicas without a data source are on the cluster's **Settings** tab and in `/api/v1`. The agent sees the same list of problems.
+- **A new cluster diagram.** The **Overview** tab of a cluster shows who receives data from whom, cascading replicas included, and marks what is wrong on the diagram itself. Colours and lag now reflect what the last refresh really checked. Node details, addresses and removal moved to a side panel, from where a question about the node can be taken to a new chat. The same diagram appears in a chat when the agent checks the cluster, showing it at the moment of the check.
+- **Nodes Patroni stops reporting stay** until you remove them, marked on the diagram.
+
+### What to watch for when upgrading
+
+- **Select a full backup before upgrading from 0.7.0.** On first start, Core encrypts stored connection details and integration secrets. Save the [encryption key](install-guide.md#database-encryption-key) separately. Even a full backup excludes it. Encrypted data cannot be recovered without the key.
+- Check the selected model in **Models**. To vary the frequency of an existing automatic schedule, enable **Use adaptive intervals** and save it.
+- **Clusters that looked healthy may become Degraded.** Check the lag thresholds of clusters whose replicas lag on purpose, and turn off **Replica without a data source is a problem** where replicas are fed only from an archive.
+- **`/api/v1` clients get 412 once for a saved version of a cluster.** The cluster section now carries `replicaLagSeconds`, `replicaLagMb` and `replicaWithoutSourceIsProblem`, so the `ETag` of each cluster changes. Read the target again and repeat the change.
+
 ## Version 0.7.0
 
 Version 0.7.0 adds email and Mattermost notifications, a REST API for integrations, note management and summaries for long conversations.

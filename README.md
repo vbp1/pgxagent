@@ -38,15 +38,15 @@ The same walk without sound, in short:
 - Logs and metrics analysis (VictoriaLogs, VictoriaMetrics) through sub-agents that investigate on their
   own
 - Investigation triggered by an alert from a monitoring system (AlertManager, Prometheus)
-- 17 built-in diagnostic playbooks, plus playbooks you write yourself
+- 19 built-in diagnostic playbooks, plus playbooks you write yourself
 - Commands on the server with human approval: the agent proposes, shows the risk, and a person clicks.
   The feature is off by default and turned on per database
-- The official PostgreSQL 14-18 documentation inside the installation: searched and quoted without going
+- The official PostgreSQL 15-19 documentation inside the installation: searched and quoted without going
   to the internet
 - Clusters: Patroni, or a cluster built on other replication software - node roles, replica lag,
   settings that differ between nodes
-- Multi-LLM support: a cloud API such as DeepSeek, any OpenAI-compatible server, LiteLLM, or a local
-  model through Ollama or vLLM
+- Multi-LLM support: cloud models such as DeepSeek and local models in Ollama or vLLM through an
+  OpenAI-compatible API, OpenRouter, or LiteLLM
 - Team access: four built-in roles, per-database grants, chats that stay private when you say so, and a
   project activity log
 - Email, Mattermost and Slack notifications, with delivery results per channel
@@ -75,7 +75,7 @@ on-premise team needs to run it for real:
 - **Team access.** Four roles, per-database grants, private chats, a project activity log.
 - **Investigations from your monitoring.** AlertManager or Prometheus fires, the agent investigates in
   a queue that survives a restart, and a flapping problem gets one investigation.
-- **PostgreSQL 14-18 documentation built in**, searched and quoted without leaving the network.
+- **PostgreSQL 15-19 documentation built in**, searched and quoted without leaving the network.
 
 ![Alerts: one record per problem, not per run](docs/images/alerts-dark.png)
 

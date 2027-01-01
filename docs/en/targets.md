@@ -57,7 +57,7 @@ Templates support **one** placeholder, `{{hostname}}`, which expands to the node
 | `logsStreamSelectorTemplate` (**Logs stream selector**)      | The log stream (LogsQL)                                                                                                                         | `hostname:{{hostname}} AND app_name:postgresql`                |
 | `metricsClusterSelectorTemplate` (**Cluster-level selector**) | The cluster-level label for metrics (clusters only). Saved for the future: cluster-level metric queries are not driven by it yet                | `cluster_name="{{hostname}}"`                                  |
 
-Per-prefix rules let different metric families use different labels. When a query is built, the rule with the **longest matching prefix** wins; if none matches, the base node template is used. Metric search by name is built from the rules only, so every metric family the agent should find needs a rule of its own (see [known-issues.md](known-issues.md#metric-search-sees-only-the-families-that-have-a-rule-of-their-own)).
+Per-prefix rules let different metric families use different labels. When a query is built, the rule with the **longest matching prefix** wins; if none matches, the base node template is used. Group discovery and group lookup use the same rules and base template. Ordinary substring search only covers families with rules (see [known-issues.md](known-issues.md#metric-search-sees-only-the-families-that-have-a-rule-of-their-own)).
 
 ### Selector Presets
 
@@ -90,7 +90,7 @@ Two independent switches in the target form. Both are off until someone turns th
 
 | Switch              | What it opens                                                                                                | The second condition                                                                                                              |
 | ------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| **Enable SQL Mode** | Queries against table data, and long read-only queries that do not fit the usual time limit                   | The member's right to run queries (`operator`, `owner`); the switch itself is unlocked only when `SQL_MODE=true` is set in `.env` |
+| **Enable SQL Mode** | Queries against table data, including long ones that go on in the background                                  | The member's right to run queries (`operator`, `owner`); the switch itself is unlocked only when `SQL_MODE=true` is set in `.env` |
 | **Allow changes**   | The agent may **propose** a command that changes data or configuration; it runs after a person clicks         | The member's right to approve changes (`operator`, `owner`)                                                                       |
 
 Neither switch alone gives the agent a tool: both halves are needed - the target setting and the person's right in the project. An irreversible command is confirmed twice, a running one can be stopped, and the command history with its output is kept on the **Commands** tab of that target.
@@ -101,8 +101,8 @@ Neither switch alone gives the agent a tool: both halves are needed - the target
 
 | Tab          | What is on it                                                                                  |
 | ------------ | ------------------------------------------------------------------------------------------------ |
-| **Overview** | Target status or the cluster map: nodes, roles, replica lag                                     |
-| **Settings** | The target form: connection, host name, selectors, TLS, access switches                         |
+| **Overview** | Target status or the cluster diagram: nodes, roles, who receives data from whom, replica lag    |
+| **Settings** | The target form: connection, host name, selectors, TLS, access switches, replica thresholds of a cluster |
 | **Data**     | The collected performance and vacuum settings per node, with differences highlighted            |
 | **Commands** | Commands the agent proposed on this target: the text, who approved, the output, the result      |
 | **Access**   | Which project members this target is available to                                               |
@@ -152,13 +152,64 @@ A node carries **two independent roles**, which usually agree but diverge during
 - **Split brain.** Two PostgreSQL primaries under one `leader`. The legitimate primary is the one with `clusterRole = leader`; any other node with `pgRole = primary` is a stuck or fenced primary that did not demote in time. A generic cluster has no leader, so a split brain shows up only as "2 or more reachable primaries" without naming the legitimate one.
 - **Standby cluster.** A cluster replicating from an external upstream **legitimately** has no `primary` at all (its leader is a `standby_leader`, itself in recovery). This is a valid topology, not an error.
 
+### When a cluster is Degraded
+
+A cluster whose primary accepts writes (or whose Patroni leader is a confirmed `standby_leader`) is still **Degraded** when at least one of its nodes has a problem:
+
+- the node did not answer the last check;
+- Patroni no longer reports the node;
+- the node lost the source it was receiving data from;
+- the node is behind its source by either threshold;
+- the replica answers but receives no data, and its source is unknown.
+
+A replica whose source could not be checked does not change the status. The status is the same on the target page and in the target list.
+
+What counts as a problem is set per cluster on the **Settings** tab:
+
+| Setting                                        | Values                          | Default |
+| ---------------------------------------------- | ------------------------------- | ------- |
+| **Replica lag threshold, seconds**             | a whole number from 1 to 86400   | 30      |
+| **Replica lag threshold, MB**                  | a whole number from 1 to 1048576 | 100     |
+| **Replica without a data source is a problem** | on or off                       | on      |
+
+The first threshold reached counts. 1 MB is 1024² bytes. Lag is measured at the node that sends the data. A replica with a deliberate replay delay (`recovery_min_apply_delay`) needs a threshold above that delay, for the whole cluster. Turn the switch off for replicas fed only from a backup archive. A replica that used to stream and then moved to the archive alone stays a lost connection whatever the switch says.
+
+New values count from the next check of the cluster. Changing them needs the right to manage the target.
+
+### The cluster diagram
+
+The **Overview** tab of a cluster draws its nodes and an arrow from each node that sends data to each node that receives it. Only checked links are drawn. **Diagram / List** switches to a table with the same facts; a cluster of 11 nodes or more opens as a list.
+
+| Line                    | Meaning                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| green                   | the replica streams within both lag thresholds                                       |
+| yellow, `behind …`      | a lag threshold is reached                                                           |
+| yellow, `catching up`   | the replica is still catching up with its source                                     |
+| yellow, `connecting`    | the connection is only being set up                                                  |
+| yellow, `no new WAL`    | the node it receives from has lost its own source                                    |
+| yellow, `stale`         | the refresh failed, or the data is older than 5 minutes                              |
+| red, `disconnected`     | the link worked before and is gone; it stays until it recovers or the node is removed |
+| no line, `source unknown` | the source could not be confirmed, often because the agent's user lacks `pg_monitor` |
+
+A thick line is synchronous replication. Moving dots mean that replication is active; their speed carries no meaning. They stop when the system asks for reduced motion.
+
+Click a node or a line, or press Enter on it, to open its details. The node's panel is where a manager edits the address, the Patroni API endpoint and the machine name. **Ask the agent** opens a new chat with a question about it in the input; you edit and send it yourself.
+
+When the agent checks the cluster in a chat, the same diagram appears under the call: open when something is wrong, and one line with a **Show** button when the cluster is healthy. It shows the cluster at the moment of the check and does not change afterwards; **Open in target** leads to the current state. Node details are read-only there, and **Ask the agent** adds the question to the input of the same chat.
+
+- **A node Patroni no longer reports** is marked, and its panel has **Remove node**. Remove it after shrinking a cluster or renaming a node; until then the cluster stays Degraded.
+- **Subscriptions to a server outside the cluster** are listed in the node's panel and do not change the status.
+- **Replication slots with no receiver** are listed below the diagram with the WAL they keep. On a replica only those that keep at least the lag threshold in MB are shown. They do not change the status; drop a slot on its own server.
+- **A network break that closes no connection** turns the line red only after PostgreSQL's own timeout (`wal_sender_timeout`, 60 seconds by default).
+- **A subscription re-pointed from a cluster node to an outside server under the same name** stays red until it is created again under another name.
+
 ### Topology refresh
 
-The cluster map is refreshed by several triggers: on scheduled monitoring runs, in the background when a chat starts (the chat opens immediately on the saved map), and **lazily** - when a cluster tool runs and the data is stale. The staleness threshold is no shorter than the cluster TTL (Patroni serves `/cluster` from the DCS cache anyway, usually around 30 s). For Patroni, a refresh adds new nodes and **removes** nodes that have been missing from `/cluster` for several checks in a row (with a delay to guard against flapping); for a generic cluster, membership is **not** touched automatically - nodes stay until you remove them.
+The cluster map is refreshed by several triggers: on scheduled monitoring runs, in the background when a chat starts (the chat opens immediately on the saved map), and **lazily** - when a cluster tool runs and the data is stale. The staleness threshold is no shorter than the cluster TTL (Patroni serves `/cluster` from the DCS cache anyway, usually around 30 s). For Patroni, a refresh adds new nodes and **keeps** those that disappeared from `/cluster`, marked with the time they went missing, until you remove them yourself. The one exception is `/cluster` starting to answer for a different cluster: nodes the new cluster does not have are then removed at once, together with their machine names, connection strings and collected settings. A DNS mistake that briefly leads to another cluster has the same effect. For a generic cluster, membership is **not** touched automatically - nodes stay until you remove them.
 
 ### Timeouts
 
-Every connection to a node and every call to the Patroni API is time-limited, and nodes are polled independently: one unreachable node spoils only its own status and **never hangs** the refresh of the whole topology. A host name that does not resolve is reported together with the host and port the agent was dialing, so the error says which node it is about.
+Every connection to a node and every call to the Patroni API is time-limited, and nodes are polled independently: one unreachable node makes the cluster Degraded and **never hangs** the refresh of the other nodes. A host name that does not resolve is reported together with the host and port the agent was dialing, so the error says which node it is about.
 
 ---
 

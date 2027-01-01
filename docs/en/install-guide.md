@@ -11,11 +11,11 @@
 | Disk           | 15 GB                                    | 30+ GB                                                                                                                   |
 | Network        | Network access to the target PostgreSQL  | Network access to the target PostgreSQL                                                                                  |
 | Time zone      | Any                                      | The host clock changes nothing: the container runs on UTC. Cron expressions of schedules are read in the container's time zone; set `TZ` in `.env` to read them in another one |
-| **LLM**        | One of the options below                 | A cloud API (DeepSeek)                                                                                                   |
+| **LLM**        | One of the options below                 | DeepSeek Flash for cloud use, Qwen4 35B A3B for local deployments or lower token usage |
 
 **Ways to connect an LLM**:
 
-- **A cloud API** - needs internet access to the API provider (DeepSeek, OpenRouter, HuggingFace and others). More in [Preparing an LLM provider](#preparing-an-llm-provider).
+- **A cloud API** - needs internet access to the API provider (OpenRouter, DeepSeek and others). More in [Preparing an LLM provider](#preparing-an-llm-provider).
 - **A local LLM** - no internet access needed. Use Ollama, vLLM or any OpenAI-compatible server on your local network.
 
 > XAgent does not install Docker. If Docker is missing, install it following the instructions for your Linux distribution.
@@ -24,24 +24,20 @@
 
 Before installation, choose a model and a service, and obtain its API URL and key.
 
-### Recommended: DeepSeek V4.1 Flash
-
-- API: `https://api.deepseek.com`
-- Model: `OPENAI_MODEL=deepseek-flash`
-- Installer type: **OpenAI-compatible** (`OPENAI_API_TYPE=compatible`)
-
-This combination passed the database-query and documentation-search checks in XAgent 0.7.0.
-According to the [DeepSeek documentation](https://api-docs.deepseek.com/en/), `deepseek-flash` currently serves DeepSeek-V4.1-Flash-1017.
-The old `deepseek-v4-flash` name remains as a compatibility alias. Use `deepseek-flash` for a new installation.
-
 ### Choosing a model
 
-| Model | When to choose it | Developer's model ID |
-| --- | --- | --- |
-| DeepSeek V4.1 Flash | The default choice for 0.7.0; checked through the DeepSeek API | `deepseek-flash` |
-| GLM-5.3 | An alternative to DeepSeek | `glm-5.3` |
-| Qwen3.8 Max | An alternative to DeepSeek | `qwen3.8-max` |
-| gpt-oss-120b | Local deployment; requirements depend on the weight format and context length | The ID configured on the local server |
+We recommend **DeepSeek Flash** for cloud deployments. In our XAgent tests, it solved more PostgreSQL diagnostic tasks consistently across all three attempts and finished faster on average.
+
+We recommend **Qwen4 35B A3B** for local deployments or to reduce token usage in the cloud. Its success rate on individual attempts was close to that of DeepSeek Flash, and it used fewer tokens per attempt on average.
+
+| Model | When to choose it |
+| --- | --- |
+| DeepSeek Flash | Cloud deployments where speed and consistent results matter most |
+| Qwen4 35B A3B | Local deployments or a limited token budget |
+
+For the DeepSeek API, select **OpenAI-compatible** in the installer. Use `https://api.deepseek.com` as the base URL and `deepseek-flash` as the model ID. For Qwen4, copy the model ID from your provider’s catalog or local server settings.
+
+For local deployments, hardware requirements depend on the weight format and context length.
 
 Before using another model, open **Models**, run **Probe**, enable the model and make it the default.
 Then ask a chat question that requires a query against a test database.
@@ -49,30 +45,25 @@ A successful availability probe alone does not establish how well the model uses
 
 ### Services and model IDs
 
-URLs and example IDs were checked against the services' documentation on November 12, 2026.
 Services use different IDs for the same model. Copy the ID from the selected service's catalog.
 
-| Service | Base URL | `OPENAI_API_TYPE` | DeepSeek V4.1 Flash example ID |
+| Service | Base URL | `OPENAI_API_TYPE` | Example model ID |
 | --- | --- | --- | --- |
+| [OpenRouter](https://openrouter.ai/qwen/qwen4-35b-a3b) | `https://openrouter.ai/api/v1` | `openrouter` | `qwen/qwen4-35b-a3b` |
 | [DeepSeek](https://api-docs.deepseek.com/en/) | `https://api.deepseek.com` | `compatible` | `deepseek-flash` |
 | [OpenRouter](https://openrouter.ai/deepseek/deepseek-v4.1-flash) | `https://openrouter.ai/api/v1` | `openrouter` | `deepseek/deepseek-v4.1-flash` |
-| [Hugging Face](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash) | `https://router.huggingface.co/v1` | `compatible` | `deepseek-ai/DeepSeek-V4.1-Flash` |
 
-Check the selected inference provider's availability on Hugging Face before using its router.
 A catalog entry does not replace checking the model through that service in XAgent.
 
 > **`OPENAI_API_TYPE`**: `compatible` is the standard OpenAI-compatible API. `openrouter` covers OpenRouter and compatible proxies. In this mode, a `:provider` suffix sets `provider.only` in the request; for example, `deepseek/deepseek-v4.1-flash:DeepSeek`. Use it only when the service supports that upstream provider. If `OPENAI_BASE_URL` is set and `OPENAI_API_TYPE` is not, `compatible` is used.
-
-> **Hugging Face routing**: on its router, the `:provider` suffix belongs to the model ID. Keep `OPENAI_API_TYPE=compatible` and copy the full ID from the selected inference provider's example.
 
 ### Other providers
 
 | Type in the installer | What you need                                                                        |
 | --------------------- | -------------------------------------------------------------------------------------- |
-| OpenAI-compatible API | The base URL and API key of any OpenAI-compatible server (a local vLLM, for example)  |
-| OpenAI (native)       | An OpenAI API key                                                                      |
+| OpenAI-compatible API | The base URL and optional key of an OpenAI-compatible server (vLLM, Ollama or a cloud API, for example)  |
 | LiteLLM proxy         | The URL and key of a LiteLLM instance                                                 |
-| Ollama (local)        | The URL of a local Ollama server                                                      |
+| OpenRouter-compatible gateway | Choose OpenAI-compatible, then `openrouter`; enter its base URL and, if needed, a key and explicit model |
 
 ## Installation
 
@@ -101,7 +92,7 @@ the command prints the command for the next step.
 
 The archives can also be downloaded by hand from the [releases page](https://github.com/vbp1/pgxagent/releases).
 
-The application image ships with the official PostgreSQL 14-18 documentation: the agent searches it and quotes pages without going to the internet. After the first start it is loaded into the agent database in the background - the service keeps working meanwhile, and documentation search becomes available as the load progresses.
+The application image ships with the official PostgreSQL 15-19 documentation: the agent searches it and quotes pages without going to the internet. After the first start it is loaded into the agent database in the background - the service keeps working meanwhile, and documentation search becomes available as the load progresses.
 
 The online archive pulls images **without an account**: no Docker Hub login or password is needed or
 asked for. The application image is pulled by the exact digest recorded in `manifest.json`, which
@@ -127,6 +118,10 @@ inventory that travelled with them".
 The `verify` command checks the SHA256 hashes of every file in the package against `manifest.json`. For a manual check there is also a `SHA256SUMS` file (`sha256sum -c SHA256SUMS`).
 
 ### 3. Run the installation
+
+To use [secrets from Vault](#secrets-from-vault) on first startup, omit `--up` from the command
+below. After installation, follow the Vault instructions to configure and start the stack. Run each
+Compose command in step 4 with the same environment variables.
 
 ```bash
 sudo ./xagent-installer install --path /opt/xagent --up
@@ -169,6 +164,7 @@ Once the wizard is done, the installer:
 
 - Gets the images: pulls them (showing progress) or loads them from the archive
 - Creates the configuration directory
+- Creates a [database encryption key](#database-encryption-key) outside the installation directory. Save it separately from backups immediately.
 - Writes `.env` (chmod 0600)
 - Puts the HTTPS front door's files in `proxy/` and your certificate, if you gave one, in `certs/`
 - Starts the stack (if `--up` was given)
@@ -204,6 +200,8 @@ either form.
 
 ## Updating
 
+When upgrading from 0.7.0 to 0.8.0, choose a full backup (`full`) so you can restore the database to its pre-migration state. Store the [database encryption key](#database-encryption-key) created by the installer separately from your backups.
+
 ### 1. Unpack the new package
 
 ```bash
@@ -215,6 +213,9 @@ An update takes the same `--offline` and `--online` options. Images are obtained
 stopped: if the network fails, the running installation is untouched and keeps working.
 
 ### 2. Run the update
+
+If `.env` references [secrets from Vault](#secrets-from-vault), pass the variables to the installer
+even without `--up`. It calls Compose to stop the stack.
 
 ```bash
 sudo ./xagent-installer update --path /opt/xagent --backup full --up
@@ -258,7 +259,64 @@ The update, step by step:
 
 Backups are saved to `<install-path>/backups/<timestamp>/`.
 
+### Database encryption key
+
+Before serving requests, Core encrypts existing target and node connection strings, PostgreSQL and
+Patroni passwords and client certificate private keys, AWS secret access keys, GCP private keys,
+Slack and Mattermost webhook URLs, and SMTP passwords. If migration fails, fix the cause and start
+again. This does not cover MCP environment variables.
+
+**Before the first upgrade**, choose `--backup full`. Rolling back to a release without encryption
+requires a full pre-migration backup. Protect that backup like plaintext passwords. Even after the
+upgrade, full backups contain `.env`, the HTTPS private key and the entire PostgreSQL volume, which
+may retain earlier data.
+
+**Save the key separately.** On installation, first upgrade and rotation, the installer prints
+`/etc/xagent/keys/<installationId>/<keyId>.key`. Both IDs are in `dbKey` in `.xagent/state.json` and
+in the matching backup's `backup.json`. Copy the file to secure storage separate from the backup.
+Do not add the key to `.env`. Neither `files` nor `full` backups include it. Losing the key makes
+the encrypted secrets in those backups unrecoverable. Neither `CORE_SECRET` nor `AUTH_SECRET`
+can replace it.
+
+**To rotate the key**, schedule downtime and run this from the unpacked installer directory:
+
+```bash
+sudo ./xagent-installer rotate-key --path /opt/xagent --up
+```
+
+The installer stops the stack, re-encrypts the records and mounts the new key in Core. Without `--up`
+the stack stays stopped. If interrupted, keep both files, fix the cause and repeat the command.
+Keep the previous key for older backups. If using Vault, pass the variables
+[as for an update](#secrets-from-vault).
+
+**Before restoring**, including on another host, put the key file back at the same absolute path.
+Both `/etc/xagent/keys` and its installation subdirectory must belong to the user running the installer
+(usually `root`) with mode `0700`. Set the key file owner to UID `1001` and mode `0400`. The installer
+compares the SHA-256 digest of the raw key with `keyId` before replacing data. If the file is missing
+or does not match, retrieve the original from secure storage and retry. Use `full` to go back to a
+different key: restoring files alone would leave the database on its current key.
+
+**Full backup checks.** After stopping the stack, the installer starts PostgreSQL alone and
+compares the database key ID with the installation. It stops PostgreSQL before archiving the
+volume. If the IDs differ, restore the matching configuration and complete the interrupted
+migration or rollback. If the first upgrade stopped while writing Compose or installation state,
+repeat the same update. It reuses the prepared key and keeps the original backup.
+
+Keep `backup.json` with the archive. Before stopping the stack for rollback, the installer
+checks the SHA-256 digest of the archive against `volumeSha256`. A mismatch requires the original
+archive and metadata. This check detects a damaged or mixed-up archive, not deliberate replacement
+of both files. Pre-encryption backups without a digest can still be restored.
+
+If rollback fails while replacing files or data, or restarting the stack, fix the cause and retry
+with the **same backup**. If the data was restored and startup was interrupted, the retry resumes
+startup without replacing the volume again. Writes made after the restore are preserved.
+Until that succeeds you cannot update, rotate the key or make a backup.
+
 ### Rollback
+
+If you use [secrets from Vault](#secrets-from-vault), prepare the variables for both the current
+`.env` and the one in the backup. The installer stops the stack with the current settings and starts
+it with the restored settings.
 
 If something goes wrong after an update:
 
@@ -330,6 +388,15 @@ cd /opt/xagent
 docker compose exec proxy nginx -s reload
 ```
 
+### Nginx security updates
+
+The installer ships Nginx 1.30.7 with the NGINX2Root fixes. Update older installations
+using a patched XAgent installer package. The online installer downloads the pinned
+image; the offline package carries the same image. Updating replaces the running proxy
+container; reloading its configuration alone does not replace Nginx. Keep HTTP/2 enabled.
+The normal installer update stops the stack, so allow for a service interruption.
+An update of Nginx does not update the host kernel; assess Linux SCTP security separately.
+
 ### Your own reverse proxy
 
 When XAgent sits behind a reverse proxy of your own, that proxy must:
@@ -354,6 +421,69 @@ keys it uses: `PUBLIC_URL`, `AUTH_SECRET`, `AUTH_TRUST_HOST`, `CORE_SECRET`, `CO
 `AUTH_OPENID_ID`, `AUTH_OPENID_SECRET`, `AUTH_OPENID_ISSUER` and `TZ`; the database password and the
 model keys never reach it.
 
+### Secrets from Vault
+
+Treat these `.env` settings as secrets:
+
+- `CORE_SECRET`, `AUTH_SECRET` and the service database password `POSTGRES_PASSWORD` (also part of the backend's `DATABASE_URL`);
+- the model provider keys `OPENAI_API_KEY` and `LITELLM_API_KEY`;
+- `AUTH_OPENID_SECRET`, `VICTORIALOGS_TOKEN`, `VICTORIAMETRICS_TOKEN` and `LANGFUSE_SECRET_KEY` if you use those services.
+
+In this example the shell reads three values from Vault and Docker Compose supplies them when it
+creates the containers. XAgent does not contact Vault. We verified the substitutions using test values
+with HashiCorp Vault 2.2.2 (KV v2) and Docker Compose 5.8.1. Both `xagent-core` and `xagent-web` received
+`CORE_SECRET` and `AUTH_SECRET`. Only `xagent-core` received `OPENAI_API_KEY`.
+
+**Prepare the values.** On a new installation the wizard writes `.env` even without `--up`. For an
+OpenAI-compatible server, enter its address. You can leave the API key prompt blank. In Vault, store
+three fields at path `xagent` on the `secret` mount (KV v2). Use a non-empty, single-line value for each:
+
+- `core` - this installation's `CORE_SECRET`;
+- `auth` - this installation's `AUTH_SECRET`;
+- `model` - the model provider's API key.
+
+For an existing installation, copy the current values without changing them.
+
+**Replace the values in `.env`.** Keep exactly one line for each of these variables. Add
+`OPENAI_API_KEY` if missing. Keep the other settings and file permissions (`0600`) unchanged.
+
+```dotenv
+CORE_SECRET=${DEMO_CORE:?DEMO_CORE missing}
+AUTH_SECRET=${DEMO_AUTH:?DEMO_AUTH missing}
+OPENAI_API_KEY=${DEMO_MODEL:?DEMO_MODEL missing}
+```
+
+**Start the stack.** Run the entire block in Bash as a user with access to the installation directory
+and Docker. First sign in to Vault with the `vault` CLI in the same shell. You need read access to
+`xagent`. If you need elevated privileges, obtain them before signing in to Vault. Running an individual
+command with `sudo` can drop the variables from its environment.
+
+```bash
+(
+  set +x
+  cd /opt/xagent || exit 1
+  unset CORE_SECRET AUTH_SECRET OPENAI_API_KEY DEMO_CORE DEMO_AUTH DEMO_MODEL || exit 1
+  DEMO_CORE=$(vault kv get -mount=secret -field=core xagent) || exit 1
+  DEMO_AUTH=$(vault kv get -mount=secret -field=auth xagent) || exit 1
+  DEMO_MODEL=$(vault kv get -mount=secret -field=model xagent) || exit 1
+  export DEMO_CORE DEMO_AUTH DEMO_MODEL || exit 1
+  docker compose config -q || exit 1
+  docker compose up -d
+)
+```
+
+If a read fails, the block stops before exporting the values. If a variable is unset or empty,
+`config -q` fails without printing the configuration. Fix the cause and run the block again.
+
+- XAgent reads its environment only at startup. When a secret changes in Vault, run the block again
+  with `up -d` to recreate the affected containers with the new values.
+- For other Compose commands, `update` or `rollback`, repeat the block and replace only `docker compose up -d`
+  with the command you need. For the installer, use the absolute path to `xagent-installer` in the unpacked
+  package and keep the options shown in the relevant section. Omit `sudo` inside the block.
+- Restrict access to Docker and backups. Secrets are available in the container environment. Both
+  `files` and `full` backups include `.env`. In this example it still contains the PostgreSQL password.
+  Older backups may also contain the values you replaced with references.
+
 ### Required
 
 | Variable            | What it is                     | Default               |
@@ -372,17 +502,20 @@ Keep `CORE_SECRET` unchanged across restarts and database restores. It also prot
 
 | Variable                       | What it is                             |
 | ------------------------------ | -------------------------------------- |
-| `OPENAI_API_KEY`               | The OpenAI API key                     |
+| `OPENAI_API_KEY`               | The compatible server key (optional if not required)                     |
 | `OPENAI_BASE_URL`              | The URL of an OpenAI-compatible API    |
-| `OPENAI_API_TYPE`              | `native` / `compatible` / `openrouter` |
+| `OPENAI_API_TYPE`              | `compatible` / `openrouter` |
 | `OPENAI_MODEL`                 | An explicit model name                 |
-| `DEEPSEEK_API_KEY`             | The Deepseek API key                   |
-| `ANTHROPIC_API_KEY`            | The Anthropic API key                  |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | The Google Generative AI API key       |
 | `LITELLM_BASE_URL`             | The URL of a LiteLLM proxy             |
 | `LITELLM_API_KEY`              | The LiteLLM API key                    |
-| `OLLAMA_HOST`                  | The URL of an Ollama server            |
-| `OLLAMA_HEADERS`               | Extra HTTP headers for Ollama. **Must not be set** - the service does not start; see [known-issues.md](known-issues.md) |
+
+### Updating an existing LLM connection
+
+Configure `OPENAI_BASE_URL` (with `OPENAI_API_TYPE=compatible` or `openrouter`) or `LITELLM_BASE_URL` manually. LiteLLM requires both `LITELLM_BASE_URL` and `LITELLM_API_KEY` and takes priority when both are configured. A key alone does not enable a connection. Compatible servers may be local or cloud services; use their OpenAI-compatible API address. `OPENAI_MODEL` names the model to use; the server catalog then supplies only that model's context window, and a failed read leaves the window unknown with the cause on the Models page. A catalog that lists the model without a window (OpenAI, Ollama) leaves it unknown with a server log line only; set it on the Models page. Leave `OPENAI_MODEL` empty to read the whole server catalog. A key is optional when the server does not require authentication.
+
+Removed direct-provider settings, including the old `native` mode and separate Ollama settings, are silently ignored. They are not migrated and cause no warning merely by being present. Without a supported connection, startup reports the usual configuration error.
+
+Saved model IDs and conversation history remain. If a saved model is unavailable, explicitly select an available model in the conversation or project settings before the next request. XAgent does not choose a replacement automatically. A catalog failure is shown with its cause; restore access and refresh.
 
 ### Optional
 
@@ -446,15 +579,15 @@ On the target in XAgent:
 - each node's **Machine Name** is the name of the server object in Vision. Vision labels the node's metrics and logs with this name;
 - selectors - the **Spectrum** preset plus the rule `spectrum_` → `node_name="{{hostname}}"`. Vision labels host metrics (`node_*`) with `_node_id` and PostgreSQL metrics (`spectrum_*`) with `node_name`. Why the `spectrum_` rule has to be added by hand is in [known-issues.md](known-issues.md#metrics-and-logs).
 
-In version 0.6.1 some log and metric tools work only partly against Vision - see [known-issues.md](known-issues.md#metrics-and-logs). How to send Vision's alerts to the agent is in [webhooks.md](webhooks.md#alertmanager-inside-vision-skala-r).
+For limitations of metric search in Vision, see [known-issues.md](known-issues.md#metrics-and-logs). How to send Vision's alerts to the agent is in [webhooks.md](webhooks.md#alertmanager-inside-vision-skala-r).
 
 ### Commands on the server (optional)
 
 | Variable                    | What it is                                                            | Default |
 | --------------------------- | ----------------------------------------------------------------------- | ------- |
-| `LONG_READ_MAX_PER_TARGET`  | How many long reads may run on one target (1-20)                       | `3`     |
-| `LONG_READ_TIME_LIMIT_SECS` | The time limit of a single long read, in seconds (60-86400)            | `14400` |
-| `LONG_READ_DISABLED`        | `true` removes long reads from the agent                               | `false` |
+| `LONG_READ_MAX_PER_TARGET`  | How many reads may run in the background on one target (1-20)          | `3`     |
+| `LONG_READ_TIME_LIMIT_SECS` | The time limit of a single background read, in seconds (60-86400)      | `1800`  |
+| `LONG_READ_DISABLED`        | `true` stops every read at 30 seconds instead of moving it on          | `false` |
 
 > The ability to propose changing commands is not turned on by environment variables: it is set per target with the **Allow changes** switch plus the member's right.
 
@@ -561,7 +694,7 @@ The installer names the cause for each case separately - there is no generic "no
 ✖ Another xagent installer run is already in progress (process 1234, lock file /var/lock/xagent-installer.lock)
 ```
 
-Code 15. Install, update and rollback take a shared lock - they must not change the stand at the same time.
+Code 15. Install, update, key rotation and rollback take a shared lock - they must not change the stand at the same time.
 Wait for the first run to finish. If that process no longer exists, the lock is taken over automatically.
 
 Code 16 is a different case: something is wrong with the lock file itself, and the message says what.

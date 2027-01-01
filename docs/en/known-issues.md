@@ -2,14 +2,6 @@
 
 This page collects what you can run into in the current version of XAgent, and what to do about it. The list grows as issues are found and is updated with every release.
 
-## Installation and configuration
-
-### The `OLLAMA_HEADERS` variable must not be set
-
-If you set `OLLAMA_HEADERS` in `.env`, the service does not start: the value is read as an object, while the environment delivers a string.
-
-**What to do:** leave this variable unset. Extra HTTP headers for Ollama cannot be configured in the current version; if Ollama requires an authorisation header, put a reverse proxy in front of it that adds the header.
-
 ## Metrics and logs
 
 
@@ -18,15 +10,15 @@ If you set `OLLAMA_HEADERS` in `.env`, the service does not start: the value is 
 
 A metric query takes the rule with the longest matching prefix and, if none matches, the base node template. Metric search by name is built from the rules only: metrics labelled by the base template alone are not found, although they can be queried by name. The built-in **Spectrum** preset holds only the `node_` rule, so on a target with that preset the search does not find `spectrum_*` metrics.
 
-**What to do:** add a rule for every metric family the agent should find. For Spectrum and Vision, that is the rule `spectrum_` → `node_name="{{hostname}}"`.
+**What to do:** ask the agent to show metric groups and open a group. The overview also discovers names under the base node template. For ordinary substring search, add a rule for each family. For Spectrum and Vision, that is the rule `spectrum_` → `node_name="{{hostname}}"`.
 
 ## Scheduled monitoring
 
-### A new interval saved during a run applies from the run after next
+### Editing a cron expression during a check may leave the next run unchanged
 
-A run plans the next due time from the settings it started with. If you change the interval or the cron expression while a run is in progress, the next run is still planned by the old settings, and the new ones take effect from the run after it. The on/off switch takes effect at once.
+If you edit the cron expression while a check is running, the next check may still follow the previous schedule. Changing the automatic interval limits recalculates the next run immediately.
 
-**What to do:** change the interval while no run is in progress. If you changed it mid-run, check the next-run column after the run finishes and, if the time is not the one you expect, save the schedule once more.
+**What to do:** edit the cron expression between checks. If you edited it during a check, wait for the check to finish and review the next run time. If it is wrong, save the schedule again.
 
 ### Deleting a schedule can fail without a message
 
@@ -53,12 +45,6 @@ If a schedule is created through the API, the analysis time range is not validat
 The number badges next to the **Alerts** item keep showing the last value they read, with nothing to say the update failed. The **Alerts** page itself does warn about it with a red line; the menu does not.
 
 **What to do:** if the numbers look suspiciously frozen, open the **Alerts** page and see whether it warns about a failed update.
-
-### Stopping an SQL chat while it picks a schema is drawn as a failure
-
-In an SQL chat that has no schema chosen yet, the agent first picks the schema to work in. If you click **Stop** at that moment, an error bar appears instead of the usual note that the answer was interrupted.
-
-**What to do:** the bar after your own **Stop** can be ignored; ask the question again when you are ready.
 
 ### The target creation window locks when the check after creation fails
 

@@ -116,11 +116,31 @@ Schedule settings:
 | **Database**           | Pick a target from the list                                                                                                                                      |
 | **Playbook**           | The analysis scenario (for example, `generalTroubleshooting`)                                                                                                    |
 | **Model**              | The LLM model that runs it                                                                                                                                       |
-| **Schedule Type**      | `cron` (a fixed schedule - visual builder or a hand-written cron expression) or `automatic` (the agent picks the next run time itself, within a min/max interval) |
+| **Schedule Type**      | `cron` (a fixed schedule - visual builder or a hand-written cron expression) or `automatic` (enter both intervals in whole minutes from 1 to 2147483647, with the maximum at least as large as the minimum. Set equal values for a fixed interval) |
 | **Time Range**         | How far back logs and metrics are analysed (`15m`, `1h`, `6h`, `24h`, `7d`, `30d`)                                                                               |
 | **Notification Level** | Notification level: `info`, `warning`, `alert`                                                                                                                   |
 
 Problems the agent finds become **incident records** in the **Alerts** section. A record is opened once and closed once - a later run that finds the same problem appends a confirmation to the existing record instead of opening a new one. A record is always closed with a stated reason: the problem is gone, the level dropped below the notification threshold, a person closed the record, the source was deleted (schedule, target or webhook), or the investigation never reached a conclusion. Channels enabled under **Notifications** receive messages when a record opens and closes.
+
+#### When will the next automatic check run?
+
+New schedules start at the minimum. To let an older schedule change its interval, edit it, turn on **Use adaptive intervals** and save. Until then, checks continue at the minimum. With the public API, send both `minInterval` and `maxInterval` in one update to confirm the limits.
+
+- No issues: use the maximum. A confirmed alert takes priority and sets the minimum.
+- Warning: use the geometric mean, rounded to the nearest minute. For 5–60 minutes, that is 17 minutes.
+- A failed or incomplete check, or no data: retry at the shorter of the previous and warning intervals. If the owner has lost access, keep the previous interval and retry access without running the playbook.
+
+Open the interval under **Schedule** to see how **Next Run** was calculated. The scheduler counts from the start of the check and skips deadlines that passed while it ran. When the interval grows, a one-time offset spreads checks out. For example, a change from 5 to 10 minutes with a 2-minute offset gives a first wait of 8 minutes, then 10 if the interval stays the same.
+
+Re-enabling a schedule or changing its target, playbook, schedule type or limits restarts automatic checks at the minimum. Editing notification text alone does not move the next check.
+
+### Check token usage
+
+Open **Monitoring** → **Token usage**. Choose a period in your time zone. Group checks by **Database** or **Playbook**, then expand a row to see the breakdown. Only databases whose history you can read contribute to the totals.
+
+Each scheduled check that called a model counts once, even if it later failed. **Total tokens** includes all known usage. **Avg tokens / check** includes only checks with usage for every call. Both include estimates (`≈`). A dash means unknown, not zero.
+
+Usage stays with the original database and playbook for 90 days, even after a report or schedule is deleted. Deleting the database removes its usage. Tracking starts on the date shown on the page. If recording fails, monitoring continues and the history warns that usage may be incomplete.
 
 ### Run a playbook by hand
 
@@ -177,7 +197,9 @@ How it works in practice:
 
 Only one changing command runs on a target at a time.
 
-**Long reads.** A heavy query that does not fit the usual time limit (a count over a large table, a report over the whole history) is proposed by the agent through the same approval card. Such a query holds a data snapshot open, so the database cannot clean up old versions of rows that changed - on a busy table that means visible growth of the table and its indexes, and the card warns about it. Long reads are available when the target has **Enable SQL Mode** turned on and the person has the right to run queries (the **operator** or **owner** role). The **Enable SQL Mode** switch itself stays greyed out until `SQL_MODE=true` is set in `.env`. The number of concurrent long reads per target and their time limit are set by the `LONG_READ_MAX_PER_TARGET` (3 by default) and `LONG_READ_TIME_LIMIT_SECS` (4 hours by default) environment variables, and `LONG_READ_DISABLED=true` removes the feature entirely.
+**Long reads.** A read-only query needs no approval, whatever its length. While it takes less than 30 seconds, the agent waits for it. A longer one goes on in the background without starting over: a card with the query, its time limit and a **Cancel** button appears in the chat, the agent goes on with other work, and the result comes to the chat as a report. Such a query holds a data snapshot open, so the database cannot clean up old versions of rows that changed - on a busy table that means visible growth of the table and its indexes, and the card warns about it. The agent stops a query it no longer needs by itself. Reads of table data are available when the target has **Enable SQL Mode** turned on and the person has the right to run queries (the **operator** or **owner** role). The **Enable SQL Mode** switch itself stays greyed out until `SQL_MODE=true` is set in `.env`. The number of concurrent background reads per target and their time limit are set by the `LONG_READ_MAX_PER_TARGET` (3 by default) and `LONG_READ_TIME_LIMIT_SECS` (30 minutes by default) environment variables. When every place is taken, the query is stopped at 30 seconds and the agent is told why. `LONG_READ_DISABLED=true` turns the background off: every read then stops at 30 seconds. Queries of scheduled checks and other runs without a person never go to the background.
+
+Background reads are listed on the **Commands** tab of the target, with who started them. A read started in somebody's private chat is listed there without its text and result; anyone who may use the target can stop it.
 
 ## Notes and project settings
 
@@ -198,12 +220,13 @@ Once everything is set up, make sure it works:
 
 ## What the agent does besides analysis
 
-- **PostgreSQL reference inside the installation** - the image ships with the official PostgreSQL 14-18 documentation. The agent searches it and quotes pages, answering for the version that runs on your server. If the server version is not known yet, the agent asks for it instead of answering for a different one.
+- **PostgreSQL reference inside the installation** - the image ships with the official PostgreSQL 15-19 documentation. The agent searches it and quotes pages, answering for the version that runs on your server. If the server version is not known yet, the agent asks for it instead of answering for a different one.
 - **Clusters** - Patroni and clusters built on other replication software: node roles, replica lag, settings that differ between nodes. See [targets.md](targets.md).
 - **Memory per target** - the agent keeps notes about the project and its databases and searches past chats and monitoring runs for that target, so a new session does not start from a blank page.
 - **Incident records and notifications** — the **Alerts** section and messages through enabled channels when a record opens and closes.
 - **Commands with human approval** - when the switch is explicitly turned on (see section 7 above).
-- **Working together in a chat** - several people from the project can take part in one chat; messages are handled one after another, and you can see who is in the chat right now.
+- **Working together in a chat** - several people from the project can take part in one chat; you can see who is in the chat right now.
+- **Guide an investigation** by sending a clarification in the same chat while the agent works. Select **Pause** to take a break. The chat shows when the pause expires. Send a message before then to continue. After 30 minutes without a message the investigation ends.
 - **The answer is produced on the server** - generation is not tied to the tab: you can close or reload the page and come back to the full answer. An answer being written right now shows on every open of the chat, from another device too. A dropped connection is restored, and what was missed is caught up from history.
 
 ## Limits
@@ -213,6 +236,6 @@ Once everything is set up, make sure it works:
 - **No backup strategy analysis** - the agent sees the state of WAL archiving, but it does not review backup schemes (pg_basebackup, pgBackRest, WAL-G) or judge whether they fit.
 - **No built-in Telegram delivery.** Email, Mattermost and Slack are available.
 - **No ticketing integration** - the agent cannot create tasks in Jira or other ticketing systems. Problems it finds have to be filed by hand.
-- **Only the documentation pages shipped in the image** - PostgreSQL versions outside 14-18 and external sources (articles, extension documentation, forks) are not available to the agent.
+- **Only the documentation pages shipped in the image** - PostgreSQL versions outside 15-19 and external sources (articles, extension documentation, forks) are not available to the agent.
 
 These are product properties, meant to be that way. Bugs in the current version and the workarounds for them are tracked separately: [known-issues.md](known-issues.md). What is new in this version is in [changelog.md](changelog.md).
