@@ -8,15 +8,16 @@
 
 **English** | [Русский](./README.ru.md)
 
-# XAgent, your AI expert in PostgreSQL
+# XAgent for PostgreSQL
 
-XAgent is an AI agent that watches your PostgreSQL databases: it reads logs and metrics, finds what is
-going wrong, suggests configuration changes, investigates incidents on request, and tells you when
-something needs attention. It is like having an experienced DBA on your team, available 24/7.
+Why did a report slow down? Which session holds the lock? Where did replication stop?
+XAgent is an AI agent that monitors PostgreSQL, investigates problems and suggests fixes. Ask a question in chat,
+schedule regular checks or let an alert from your monitoring system start an investigation.
 
-This repository holds the installer, the release archives, and the documentation. The source lives elsewhere.
+[Install](#install) · [Quick start](./docs/en/quick-start.md) · [What's new in 0.8.0](./docs/en/changelog.md) · [Download](https://github.com/vbp1/pgxagent/releases/latest)
 
-XAgent is free to use, in production too: see [Licensing](#licensing).
+This repository hosts the installer, release archives and documentation. The source code lives
+separately. XAgent is [free to use](#licensing), including in production.
 
 ## Two minutes of XAgent
 
@@ -29,53 +30,42 @@ The same walk without sound, in short:
 
 ![The agent proposes CREATE INDEX, a person allows it, the report is fast again](docs/images/demo-en.gif)
 
-**Key features:**
+## Key features
 
-- Monitoring on a schedule: a playbook runs against a database, and what it finds becomes an incident
-  record - opened once, confirmed while it lasts, closed with a stated reason
-- Chat with the agent about a specific database, with the answer produced on the server and kept if the
-  page is closed or the connection drops
-- Logs and metrics analysis (VictoriaLogs, VictoriaMetrics) through sub-agents that investigate on their
-  own
-- Investigation triggered by an alert from a monitoring system (AlertManager, Prometheus)
-- 19 built-in diagnostic playbooks, plus playbooks you write yourself
-- Commands on the server with human approval: the agent proposes, shows the risk, and a person clicks.
-  The feature is off by default and turned on per database
-- The official PostgreSQL 15-19 documentation inside the installation: searched and quoted without going
-  to the internet
-- Clusters: Patroni, or a cluster built on other replication software - node roles, replica lag,
-  settings that differ between nodes
-- Multi-LLM support: cloud models such as DeepSeek and local models in Ollama or vLLM through an
-  OpenAI-compatible API, OpenRouter, or LiteLLM
-- Team access: four built-in roles, per-database grants, chats that stay private when you say so, and a
-  project activity log
-- Email, Mattermost and Slack notifications, with delivery results per channel
-- On-premise deployment, including a closed network with no internet access
-- REST API for integrations through service accounts and access keys
-- Experimental SQL mode: natural language queries to your data
-- Extensible via MCP servers
+- **Find out why a query slowed down.** XAgent examines the execution plan, checks locks, compares
+  VictoriaMetrics data with VictoriaLogs entries and consults the bundled PostgreSQL 15–19 manuals.
+- **Guide an investigation in chat.** Send a clarification while the agent works or pause the investigation.
+  The answer is saved even if you close the tab. Long reads can run in the background. You can cancel
+  them or wait for the result in the same chat.
+- **Schedule database checks.** Pick one of 19 built-in playbooks or write your own. For example,
+  check which partitions slow down queries and which need maintenance. Adaptive schedules check more
+  often after an alert and less often after a clean run.
+- **Track an incident through resolution.** An Alertmanager [webhook](./docs/en/webhooks.md) starts
+  an investigation in a dedicated chat. Follow-up checks confirm the problem on the same record.
+  XAgent records why it closed the incident and sends updates by email, Mattermost or Slack.
+- **Trace replication failures.** The cluster diagram shows where each replica gets its data, including
+  cascading replicas. It flags lag or a missing source even when the primary is healthy. The chat
+  keeps a snapshot of the diagram from the time of the check.
+- **Approve changes in chat.** Changes are off by default for each database. When enabled, XAgent
+  shows the proposed command, risks and expected locks. An operator or project owner must approve
+  the change. Experimental SQL mode lets authorized users ask questions about table data in plain language.
 
-The agent never changes anything on its own: it analyses and proposes, and a person decides. The
-[quick start guide](./docs/en/quick-start.md) lists what the agent does and where its limits are.
+[Roles and grants](./docs/en/rbac.md) control access to databases and tools. Keep a chat private,
+review team activity in the project log and track token usage by database and playbook. Use the
+[REST API](./docs/en/rest-api.md) with service accounts for automation or add tools through MCP servers.
 
 ## How XAgent differs from xataio/agent
 
-XAgent started as a fork of [xataio/agent](https://github.com/xataio/agent) and kept its shape: an
-agent that reads logs and metrics and talks about one database at a time. What was added is what an
-on-premise team needs to run it for real:
+XAgent is a fork of [Xata Agent](https://github.com/xataio/agent). The original already supported
+chat about a specific database, log and metric analysis, custom playbooks and scheduled checks.
 
-- **Runs inside your perimeter.** A local model through Ollama or vLLM, or any OpenAI-compatible
-  server; an offline installer archive for a network without internet; no telemetry.
-- **Commands with human approval.** The agent proposes one command, shows the risk, and a person
-  allows or declines it in the chat. Off by default, enabled per database.
-- **Incident records instead of a message stream.** A problem is opened once, confirmed while it
-  lasts and closed with a reason. Enabled channels receive notifications about changes to the record.
-- **Clusters.** Patroni and other replication setups: node roles, replica lag, settings that differ
-  between nodes, any member as a switchover point.
-- **Team access.** Four roles, per-database grants, private chats, a project activity log.
-- **Investigations from your monitoring.** AlertManager or Prometheus fires, the agent investigates in
-  a queue that survives a restart, and a flapping problem gets one investigation.
-- **PostgreSQL 15-19 documentation built in**, searched and quoted without leaving the network.
+| Area        | Xata Agent                                                             | XAgent 0.8                                                                                           |
+| ----------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Deployment  | Self-hosting with Docker Compose and a choice of cloud models          | Offline archive with container images and local model support for isolated networks                  |
+| Diagnostics | Amazon RDS and Aurora logs and metrics through CloudWatch              | VictoriaLogs, VictoriaMetrics and replication diagrams for Patroni clusters or manually listed nodes |
+| Fixes       | Preset diagnostic queries and recommendations for indexes and settings | SQL checked against the node’s PostgreSQL version and approved changes run from chat                 |
+| Monitoring  | Run history and Slack notifications                                    | One record per incident, adaptive intervals and investigations triggered by incoming alerts          |
+| Access      | OAuth sign-in                                                          | Four roles, database and tool grants, and a project activity log                                     |
 
 ![Alerts: one record per problem, not per run](docs/images/alerts-dark.png)
 
@@ -95,56 +85,53 @@ The script downloads the newest release, checks it against the published checksu
 prints the command to run next. It stops there on purpose: the installer asks questions (the port, the
 database credentials, which model provider to use) and needs a terminal to ask them on.
 
-Then:
+Use the directory printed by the script. For version 0.8.0, run
 
 ```sh
-cd xagent-<version>
+cd xagent-0.8.0
 ./xagent-installer verify
 sudo ./xagent-installer install --path /opt/xagent --up
 ```
 
+**Upgrading from 0.7.0?** Select a full backup during the [upgrade](./docs/en/install-guide.md#updating).
+On first start, 0.8.0 encrypts stored connection details and integration secrets. Save the
+[encryption key](./docs/en/install-guide.md#database-encryption-key) separately. Even a full backup
+excludes the key. Without it you cannot recover encrypted data.
+
 ## Which archive
 
-Every release carries two archives of the same version. They differ only in whether the container
-images are included.
+[Release 0.8.0](https://github.com/vbp1/pgxagent/releases/tag/v0.8.0) includes two archives for Linux x86-64.
 
-| Archive                                    | Size    | For                                                               |
-| ------------------------------------------ | ------- | ----------------------------------------------------------------- |
-| `xagent-<version>-linux-amd64-online.zip`  | ~35 MB  | A server with internet - the images are downloaded during install |
-| `xagent-<version>-linux-amd64-offline.zip` | ~320 MB | A closed network - every image is inside the archive              |
-
-To take the offline one: `curl -fsSL .../install.sh | bash -s -- --offline`.
-
-Downloading needs no account: the images come from a public repository and are fetched anonymously.
+- [**Online**](https://github.com/vbp1/pgxagent/releases/download/v0.8.0/xagent-0.8.0-linux-amd64-online.zip) (36 MB) downloads container images during installation.
+- [**Offline**](https://github.com/vbp1/pgxagent/releases/download/v0.8.0/xagent-0.8.0-linux-amd64-offline.zip) (431 MB) includes the images. Download it on a connected machine and transfer it to the isolated network.
 
 ## Checking what you downloaded
 
-Each release publishes `SHA256SUMS-<version>.txt` beside the archives, because a checksum list packed
-inside the archive it describes cannot vouch for that archive. It lists both archives, so check the
-line for the one you took:
+The script checks the archive automatically. For a manual download, place the [checksum file](https://github.com/vbp1/pgxagent/releases/download/v0.8.0/SHA256SUMS-0.8.0.txt) from
+the same release alongside the archive. For the online archive, run
 
 ```sh
-grep xagent-<version>-linux-amd64-online.zip SHA256SUMS-<version>.txt | sha256sum -c
+grep -F 'xagent-0.8.0-linux-amd64-online.zip' SHA256SUMS-0.8.0.txt | sha256sum -c -
 ```
 
-The installer's own `verify` command is a different check: it confirms that the files inside the
-archive match the manifest included with them.
+The installer’s `verify` command checks the extracted files against the manifest inside the archive.
 
 ## Documentation
 
 The guides are in [`docs/`](./docs), in English ([`docs/en`](./docs/en)) and in Russian
 ([`docs/ru`](./docs/ru)).
 
-| Guide                                                                    | What it covers                                           |
-| ------------------------------------------------------------------------ | -------------------------------------------------------- |
-| [Quick start](./docs/en/quick-start.md)                                  | First run: connect a database, ask the first question    |
-| [Installation](./docs/en/install-guide.md)                               | Requirements, both archives, install, update, exit codes |
-| [Targets](./docs/en/targets.md)                                          | Adding the databases XAgent watches                      |
-| [Roles and access](./docs/en/rbac.md)                                    | Roles, database access, chat visibility and tool grants  |
-| [Webhooks](./docs/en/webhooks.md)                                        | Sending alerts to an external system                     |
-| [Example playbook](./docs/en/example-playbook-proactive-health-check.md) | A worked playbook, as something to copy from             |
-| [What's new](./docs/en/changelog.md)                                     | What changed in this release                             |
-| [Known issues](./docs/en/known-issues.md)                                | Known issues of this release and how to work around them |
+| Guide                                                                    | What it covers                                                      |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| [Quick start](./docs/en/quick-start.md)                                  | First run: connect a database, ask the first question               |
+| [Installation](./docs/en/install-guide.md)                               | Requirements, both archives, install, update, exit codes            |
+| [Targets](./docs/en/targets.md)                                          | Adding the databases XAgent watches                                 |
+| [Roles and access](./docs/en/rbac.md)                                    | Roles, database access, chat visibility and tool grants             |
+| [Webhooks](./docs/en/webhooks.md)                                        | Receiving alerts from external monitoring systems                   |
+| [REST API](./docs/en/rest-api.md)                                        | Service accounts, managing targets and schedules, reading incidents |
+| [Example playbook](./docs/en/example-playbook-proactive-health-check.md) | A worked playbook, as something to copy from                        |
+| [What's new](./docs/en/changelog.md)                                     | What changed in this release                                        |
+| [Known issues](./docs/en/known-issues.md)                                | Known issues of this release and how to work around them            |
 
 ## What you need
 
@@ -156,9 +143,9 @@ The guides are in [`docs/`](./docs), in English ([`docs/en`](./docs/en)) and in 
 | RAM            | 4 GB    | 8-16 GB          |
 | Disk           | 15 GB   | 30+ GB           |
 
-XAgent also needs a model to think with: a cloud API such as DeepSeek, or anything OpenAI-compatible
-you run yourself, including a local one. The [installation guide](./docs/en/install-guide.md) lists the
-providers we have tried.
+Connect a model through an OpenAI-compatible API or LiteLLM. We recommend DeepSeek Flash for speed
+and consistent results in the cloud, or Qwen4 35B A3B for local use or lower token consumption.
+See the [installation guide](./docs/en/install-guide.md) for setup instructions.
 
 XAgent does not install Docker. If Docker is not on the machine, install it the way your distribution
 recommends first.
